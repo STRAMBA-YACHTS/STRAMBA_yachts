@@ -2,7 +2,9 @@
 <html lang="it">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>FUTURA // MEDITERRANEO</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -9881,6 +9883,166 @@ let hasSave = false; try { hasSave = !!localStorage.getItem(SAVE_KEY); } catch (
 startGame(hasSave);
 /* i browser tengono l'audio muto finche' non c'e' un gesto dell'utente: al primo tocco o tasto lo si riattiva */
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => window.addEventListener(ev, function once() { if (AC) AC.resume(); window.removeEventListener(ev, once); }, { passive: true }));
+</script>
+<script>
+/* ===== Versione mobile: comandi touch (attivi solo su schermi touch) ===== */
+(function () {
+  const isTouch = matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+  if (!isTouch) return;
+  document.body.classList.add('touch');
+  document.addEventListener('gesturestart', e => e.preventDefault());
+
+  const css = `
+  body.touch{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none}
+  body.touch #tl{transform:scale(.6);transform-origin:top left;left:max(10px,env(safe-area-inset-left));top:8px}
+  body.touch #mini-wrap{transform:scale(.5);transform-origin:top right;top:8px;right:max(10px,env(safe-area-inset-right))}
+  body.touch #wind-box{transform:scale(.7);transform-origin:top right;top:112px;right:max(10px,env(safe-area-inset-right))}
+  body.touch #clock{transform:scale(.7);transform-origin:top right;top:142px;right:max(14px,env(safe-area-inset-right))}
+  body.touch #compass-wrap{max-width:28vw;height:34px}
+  body.touch #ship-ui{left:50%;bottom:4px;transform:translateX(-50%) scale(.6);transform-origin:bottom center}
+  body.touch #hotbar{right:auto;left:50%;bottom:66px;transform:translateX(-50%) scale(.6);transform-origin:bottom center}
+  body.touch #hud.onland #hotbar{bottom:6px}
+  body.touch #hotbar .hb{pointer-events:auto}
+  body.touch #hint,body.touch #hold-box{bottom:158px;font-size:15px;min-width:0}
+  body.touch #stam{bottom:192px;width:180px}
+  body.touch #toasts{top:108px;width:min(440px,52vw)}
+  body.touch .toast b{font-size:15px}body.touch .toast span{font-size:12px}
+  body.touch #radio{left:50%;top:6px;bottom:auto;transform:translateX(-50%) scale(.62);transform-origin:top center;width:440px;z-index:7}
+  @media (min-width:700px){body.touch #radio{transform:translateX(-50%) scale(.72)}}
+  body.touch #radio button{padding:8px 18px;font-size:15px}
+  body.touch #audio-panel{top:60px}
+  #tc{position:fixed;inset:0;z-index:6;pointer-events:none;font-family:'Lilita One','Arial Black',sans-serif}
+  #tc.off .tcx{display:none}
+  #tc .tb{position:absolute;pointer-events:auto;display:flex;align-items:center;justify-content:center;flex-direction:column;
+    width:48px;height:48px;border-radius:50%;background:rgba(36,21,9,.62);border:3px solid #c89b4b;color:#fff1c8;
+    font-size:18px;line-height:1;box-shadow:0 3px 0 rgba(0,0,0,.4);-webkit-tap-highlight-color:transparent}
+  #tc .tb small{font-size:9px;margin-top:2px;letter-spacing:.03em}
+  #tc .tb.on{background:rgba(200,155,75,.85);color:#2b1a10}
+  #tc .sea,#tc .land{display:none}
+  #tc:not(.isl) .sea,#tc.isl .land{display:flex}
+  #tc-stick{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:18px;width:130px;height:130px;border-radius:50%;
+    background:rgba(36,21,9,.35);border:3px solid rgba(200,155,75,.7);pointer-events:auto}
+  #tc-knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;
+    background:rgba(200,155,75,.85);border:3px solid #1a0f08;transition:transform .05s}
+  #tc-top{position:absolute;bottom:112px;left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:none}
+  #tc.isl #tc-top{bottom:52px}
+  #tc-top .tb{position:static;width:38px;height:38px;font-size:17px}
+  #tc-close{display:none;position:fixed;top:10px;right:max(12px,env(safe-area-inset-right));z-index:30;width:46px;height:46px;border-radius:50%;
+    background:#55331a;border:3px solid #1a0f08;color:#fff1c8;font-size:22px;align-items:center;justify-content:center}
+  body.touch.modal-on #tc-close{display:flex}
+  #tc-rot{display:none;position:fixed;inset:0;z-index:40;background:#0a3a5a;color:#fff7e0;align-items:center;justify-content:center;
+    flex-direction:column;text-align:center;padding:30px;font-family:'Lilita One','Arial Black',sans-serif;font-size:24px}
+  #tc-rot div{font-size:64px;margin-bottom:14px}
+  @media (orientation:portrait){body.touch #tc-rot{display:flex}}
+  `;
+  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
+  // tasti virtuali: generano gli stessi eventi della tastiera
+  const send = (type, key) => window.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true }));
+  const R = 'calc(max(14px,env(safe-area-inset-right)) + ';
+  // [tasto, icona, etichetta, destra(px), basso(px), modo, tenere premuto]
+  const BTN = [
+    ['e', '💣', 'DESTRA', 14, 14, 'sea', 0], ['q', '💣', 'SINISTRA', 122, 14, 'sea', 0],
+    ['Shift', '⚡', 'BOOST', 68, 14, 'sea', 1], ['t', '⇄', 'VELA', 14, 68, 'sea', 0],
+    ['x', '⚓', 'ANCORA', 68, 68, 'sea', 0], ['g', '🏛', 'PORTO', 122, 68, 'sea', 0],
+    ['b', '🏝', 'SBARCA', 14, 122, 'sea', 0], ['r', '🔨', 'RIPARA', 68, 122, 'sea', 1],
+    [' ', '🪽', 'FOIL', 122, 122, 'sea', 1],
+    ['q', '🗡', 'COLPISCI', 14, 14, 'land', 0], [' ', '⤒', 'SALTA', 68, 14, 'land', 1],
+    ['Shift', '💨', 'CORRI', 122, 14, 'land', 1], ['e', '💬', 'USA', 14, 68, 'land', 0],
+    ['f', '⛏', 'SCAVA', 68, 68, 'land', 1], ['b', '⛵', 'A BORDO', 14, 122, 'land', 0]
+  ];
+  const tc = document.createElement('div'); tc.id = 'tc';
+  tc.innerHTML = '<div id="tc-stick" class="tcx"><div id="tc-knob"></div></div><div id="tc-top" class="tcx"></div>';
+  document.body.appendChild(tc);
+  BTN.forEach(([k, ic, lb, r, b, mode, hold]) => {
+    const el = document.createElement('div'); el.className = 'tb tcx ' + mode;
+    el.style.right = R + (r - 14) + 'px)'; el.style.bottom = b + 'px';
+    el.innerHTML = ic + '<small>' + lb + '</small>';
+    el.addEventListener('touchstart', e => { e.preventDefault(); el.classList.add('on'); send('keydown', k); }, { passive: false });
+    const up = e => { e.preventDefault(); el.classList.remove('on'); send('keyup', k); };
+    el.addEventListener('touchend', up, { passive: false }); el.addEventListener('touchcancel', up, { passive: false });
+    tc.appendChild(el);
+  });
+  const top = tc.querySelector('#tc-top');
+  const TOP = [['☰', () => send('keydown', 'Escape')], ['🎒', () => send('keydown', 'i')], ['📜', () => send('keydown', 'j')], ['🎥', () => send('keydown', 'c')]];
+  const fsEl = document.documentElement;
+  if (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen) TOP.push(['⛶', () => {
+    if (document.fullscreenElement || document.webkitFullscreenElement) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    const p = (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen).call(fsEl);
+    if (p && p.then) p.then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (_) {} }).catch(() => {});
+  }]);
+  TOP.forEach(([ic, fn]) => { const el = document.createElement('div'); el.className = 'tb'; el.textContent = ic; el.addEventListener('touchstart', e => { e.preventDefault(); fn(); }, { passive: false }); top.appendChild(el); });
+
+  // chiudi finestre (mappa, inventario, diario, pausa, porto)
+  const cl = document.createElement('div'); cl.id = 'tc-close'; cl.textContent = '✕';
+  cl.addEventListener('click', () => closeAll()); document.body.appendChild(cl);
+  // invito a ruotare il telefono
+  const rot = document.createElement('div'); rot.id = 'tc-rot'; rot.innerHTML = '<div>📱↻</div>Ruota il telefono in orizzontale per giocare';
+  document.body.appendChild(rot);
+  // oggetti della hotbar toccabili
+  ['hb-sword', 'hb-rum', 'hb-plank', 'hb-part', 'hb-loot'].forEach((id, i) => { const el = document.getElementById(id); if (el) el.addEventListener('click', () => { if (started && !anyModal()) hotbarUse(i + 1); }); });
+
+  // joystick: W A S D
+  const stick = tc.querySelector('#tc-stick'), knob = tc.querySelector('#tc-knob');
+  let sid = null; const down = { w: 0, a: 0, s: 0, d: 0 };
+  const setK = (k, v) => { if (down[k] === v) return; down[k] = v; send(v ? 'keydown' : 'keyup', k); };
+  const stickMove = t => {
+    const r = stick.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, max = r.width / 2;
+    let dx = t.clientX - cx, dy = t.clientY - cy; const m = Math.hypot(dx, dy); if (m > max) { dx *= max / m; dy *= max / m; }
+    knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    const nx = dx / max, ny = dy / max, th = 0.38;
+    setK('d', nx > th); setK('a', nx < -th); setK('s', ny > th); setK('w', ny < -th);
+  };
+  const stickEnd = () => { sid = null; knob.style.transform = ''; ['w', 'a', 's', 'd'].forEach(k => setK(k, false)); };
+  stick.addEventListener('touchstart', e => { e.preventDefault(); const t = e.changedTouches[0]; sid = t.identifier; stickMove(t); }, { passive: false });
+  stick.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === sid) stickMove(t); }, { passive: false });
+  stick.addEventListener('touchend', e => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === sid) stickEnd(); }, { passive: false });
+  stick.addEventListener('touchcancel', stickEnd);
+
+  // camera: un dito ruota, due dita zoom, tocco a terra colpisce
+  const cv = renderer.domElement; const T = new Map(); let pinch = 0;
+  cv.addEventListener('touchstart', e => {
+    e.preventDefault(); for (const t of e.changedTouches) T.set(t.identifier, { x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, t0: performance.now() });
+    if (T.size === 2) { const [a, b] = [...T.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); }
+  }, { passive: false });
+  cv.addEventListener('touchmove', e => {
+    e.preventDefault(); if (!started || anyModal()) return;
+    if (T.size >= 2) {
+      for (const t of e.changedTouches) { const p = T.get(t.identifier); if (p) { p.x = t.clientX; p.y = t.clientY; } }
+      const [a, b] = [...T.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) { const k = pinch - d; if (LAND.on) camDistL = clamp(camDistL + k * 0.04, 3.5, 30); else camDist = clamp(camDist + k * 0.15, 20, 120); }
+      pinch = d; return;
+    }
+    for (const t of e.changedTouches) {
+      const p = T.get(t.identifier); if (!p) continue; const dx = t.clientX - p.x, dy = t.clientY - p.y; p.x = t.clientX; p.y = t.clientY;
+      if (LAND.on) { camYaw -= dx * 0.008; fpPitch = clamp(fpPitch - dy * 0.006, -1.45, 1.45); }
+      else { camYaw -= dx * 0.008; camPitch = clamp(camPitch + dy * 0.005, -0.05, 1.1); }
+      camIdle = 0;
+    }
+  }, { passive: false });
+  const tEnd = e => {
+    for (const t of e.changedTouches) {
+      const p = T.get(t.identifier);
+      if (p && T.size === 1 && Math.hypot(t.clientX - p.sx, t.clientY - p.sy) < 10 && performance.now() - p.t0 < 300 && LAND.on && started && !anyModal()) landAttack();
+      T.delete(t.identifier);
+    }
+    if (T.size < 2) pinch = 0;
+  };
+  cv.addEventListener('touchend', e => { e.preventDefault(); tEnd(e); }, { passive: false });
+  cv.addEventListener('touchcancel', tEnd);
+
+  // tocco sullo sfondo di una finestra: la chiude
+  document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m && m.id !== 'end-modal') closeAll(); }));
+
+  // mostra/nasconde i comandi secondo lo stato del gioco
+  (function tick() {
+    const modal = started && anyModal();
+    tc.classList.toggle('off', !started || modal); tc.classList.toggle('isl', !!LAND.on);
+    document.body.classList.toggle('modal-on', !!modal);
+    if (modal && sid !== null) stickEnd();
+    requestAnimationFrame(tick);
+  })();
+})();
 </script>
 </body>
 </html>
