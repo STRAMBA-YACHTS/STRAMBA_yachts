@@ -211,12 +211,19 @@ body.touch #end-modal h2{font-size:26px!important}
 #tc-act{position:absolute;right:calc(10px + env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom));width:200px;height:170px}
 .tsea,.tland{display:none!important}
 #hud:not(.onland)~#touch-ui .tsea,#hud.onland~#touch-ui .tland{display:flex!important}
-#rotate-msg{position:fixed;inset:0;z-index:99;background:#0a3a5a;color:#ffe29a;align-items:center;justify-content:center;flex-direction:column;text-align:center;font-size:22px;padding:24px;-webkit-text-stroke:4px var(--out);paint-order:stroke fill}
+#rotate-msg{position:fixed;inset:0;z-index:99;background:#0a3a5a;color:#ffe29a;align-items:center;justify-content:center;flex-direction:column;text-align:center;font-size:22px;padding:24px;font-family:'Lilita One','Arial Black',sans-serif;text-shadow:0 2px 0 #1a0f08,0 0 6px rgba(0,0,0,.6)}
 #rotate-msg div{font-size:64px;margin-bottom:12px;animation:rot 2s ease-in-out infinite}
 @keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}
 @media (orientation:portrait){body.touch #rotate-msg{display:flex}}
 #tc-close{display:none;position:fixed;top:calc(8px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));z-index:30;width:44px;height:44px;border-radius:50%;background:#55331a;border:3px solid var(--out);color:#fff1c8;font-size:22px;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}
 body.touch.modal-on #tc-close{display:flex}
+#tc-f{display:none;position:fixed;left:50%;bottom:calc(98px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8;width:76px;height:76px;border-radius:50%;background:rgba(52,184,74,.85);border:3px solid var(--out);color:#fff;font-family:'Lilita One',sans-serif;flex-direction:column;align-items:center;justify-content:center;font-size:28px;line-height:1;box-shadow:0 4px 0 rgba(0,0,0,.4);-webkit-tap-highlight-color:transparent;animation:tcpulse 1s ease-in-out infinite}
+#tc-f small{font-size:9px;margin-top:3px;-webkit-text-stroke:2px var(--out);paint-order:stroke fill}
+#tc-f.on{background:rgba(255,207,63,.9);animation:none}
+body.touch #hold-box{max-width:42vw}
+body.touch.need-f #tc-f{display:flex}body.touch.modal-on #tc-f{display:none}
+#touch-ui .tb.need{background:rgba(255,207,63,.8);color:#2b1a10;animation:tcpulse 1s ease-in-out infinite}
+@keyframes tcpulse{0%,100%{box-shadow:0 0 0 0 rgba(255,207,63,.9)}50%{box-shadow:0 0 0 10px rgba(255,207,63,0)}}
 </style>
 </head>
 <body>
@@ -9986,7 +9993,8 @@ startGame(hasSave);
 
 /* ===================== CONTROLLI TOUCH (mobile) ===================== */
 (function touchControls() {
-  const isTouch = (window.matchMedia && matchMedia('(pointer:coarse)').matches) || (('ontouchstart' in window) && !matchMedia('(pointer:fine)').matches);
+  const mobUA = /Android|iPhone|iPad|iPod|Mobile|Silk|Kindle/i.test(navigator.userAgent) || (navigator.userAgentData && navigator.userAgentData.mobile);
+  const isTouch = (window.matchMedia && matchMedia('(pointer:coarse)').matches) || ((('ontouchstart' in window) || navigator.maxTouchPoints > 0) && (mobUA || !matchMedia('(pointer:fine)').matches)) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (!isTouch) return;
   document.body.classList.add('touch');
   // risoluzione piu' bassa: piu' fps e meno batteria
@@ -10038,7 +10046,21 @@ startGame(hasSave);
   // pulsante ✕ per chiudere le finestre (mappa, inventario, diario, pausa, porto)
   const xb = document.createElement('div'); xb.id = 'tc-close'; xb.textContent = '✕'; document.body.appendChild(xb);
   xb.addEventListener('touchend', e => { e.preventDefault(); closeAll(); }, { passive: false }); xb.addEventListener('click', () => closeAll());
-  (function xTick() { document.body.classList.toggle('modal-on', !!(started && anyModal())); requestAnimationFrame(xTick); })();
+  // pulsante F che compare quando c'e' un'azione da tenere premuta (installa, firma, recupera, scava...)
+  const fb = document.createElement('div'); fb.id = 'tc-f'; fb.innerHTML = '✋<small>TIENI PREMUTO</small>'; document.body.appendChild(fb);
+  fb.addEventListener('touchstart', e => { e.preventDefault(); fb.classList.add('on'); key('f', true); }, { passive: false });
+  const fUp = e => { e.preventDefault(); fb.classList.remove('on'); key('f', false); };
+  fb.addEventListener('touchend', fUp, { passive: false }); fb.addEventListener('touchcancel', fUp, { passive: false });
+  // la randa (T) lampeggia quando e' sul lato sbagliato
+  const tBtn = [...document.querySelectorAll('#touch-ui .tb.tsea')].find(b => b.dataset.key === 't');
+  (function xTick() {
+    document.body.classList.toggle('modal-on', !!(started && anyModal()));
+    document.body.classList.toggle('need-f', !!(started && holdCand && !uiOpen));
+    if (!holdCand && fb.classList.contains('on')) { fb.classList.remove('on'); key('f', false); }
+    const wrong = started && !LAND.on && !S.tacking && Math.abs(S.uProgress - S.idealU) > 0.5 && (S.sidePen || 0) > 0.55;
+    if (tBtn) tBtn.classList.toggle('need', !!wrong);
+    requestAnimationFrame(xTick);
+  })();
   // tocco sul fondo scuro di una finestra = chiudi
   document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m) closeAll(); }));
   // fullscreen al primo tocco (Android; su iPhone si usa "Aggiungi a Home")
