@@ -214,7 +214,9 @@ body.touch #end-modal h2{font-size:26px!important}
 #rotate-msg{position:fixed;inset:0;z-index:99;background:#0a3a5a;color:#ffe29a;align-items:center;justify-content:center;flex-direction:column;text-align:center;font-size:22px;padding:24px;font-family:'Lilita One','Arial Black',sans-serif;text-shadow:0 2px 0 #1a0f08,0 0 6px rgba(0,0,0,.6)}
 #rotate-msg div{font-size:64px;margin-bottom:12px;animation:rot 2s ease-in-out infinite}
 @keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}
-@media (orientation:portrait){body.touch #rotate-msg{display:flex}}
+@media (orientation:portrait){body.touch:not(.rot-skip) #rotate-msg{display:flex}}
+#rotate-msg button{font-family:inherit;margin-top:22px;padding:14px 22px;font-size:18px;border-radius:14px;border:3px solid #1a0f08;background:#ffcf3f;color:#2b1a10;text-shadow:none}
+#rotate-msg #rot-skip{margin-top:14px;padding:6px 12px;font-size:14px;background:transparent;border:0;color:#ffe29a;text-decoration:underline}
 #tc-close{display:none;position:fixed;top:calc(8px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));z-index:30;width:44px;height:44px;border-radius:50%;background:#55331a;border:3px solid var(--out);color:#fff1c8;font-size:22px;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}
 body.touch.modal-on #tc-close{display:flex}
 #tc-f{display:none;position:fixed;left:50%;bottom:calc(98px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8;width:76px;height:76px;border-radius:50%;background:rgba(52,184,74,.85);border:3px solid var(--out);color:#fff;font-family:'Lilita One',sans-serif;flex-direction:column;align-items:center;justify-content:center;font-size:28px;line-height:1;box-shadow:0 4px 0 rgba(0,0,0,.4);-webkit-tap-highlight-color:transparent;animation:tcpulse 1s ease-in-out infinite}
@@ -315,7 +317,7 @@ body.touch.need-f #tc-f{display:flex}body.touch.modal-on #tc-f{display:none}
     <div class="tb mid tland" data-key="b" style="right:108px;bottom:0">⛵<small>A BORDO</small></div>
   </div>
 </div>
-<div id="rotate-msg"><div>📱</div>Ruota il telefono in orizzontale<br>per salpare con Futura</div>
+<div id="rotate-msg"><div>📱</div>Ruota il telefono in orizzontale<br>per salpare con Futura<button id="rot-fs" type="button">⛵ GIOCA A SCHERMO INTERO</button><button id="rot-skip" type="button">continua in verticale</button></div>
 
 <div id="audio-panel" class="hidden"><div style="display:flex;justify-content:space-between;align-items:center"><b class="title" style="font-size:22px;font-weight:400">Audio</b><button onclick="toggleAudio(false)" style="padding:0 8px">✕</button></div><div id="audio-rows"></div></div>
 
@@ -10065,7 +10067,13 @@ startGame(hasSave);
   document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m) closeAll(); }));
   // fullscreen al primo tocco (Android; su iPhone si usa "Aggiungi a Home")
   const fs = () => { const d = document.documentElement, rq = d.requestFullscreen || d.webkitRequestFullscreen; if (rq && !document.fullscreenElement) { try { const r = rq.call(d); if (r && r.catch) r.catch(() => {}); } catch (_) { } } };
-  window.addEventListener('touchend', function once() { fs(); try { screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}); } catch (_) { } window.removeEventListener('touchend', once); });
+  const lockL = () => { try { screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}); } catch (_) { } };
+  const fsL = () => { const d = document.documentElement, rq = d.requestFullscreen || d.webkitRequestFullscreen; if (!rq) return false; try { const r = rq.call(d); if (r && r.then) r.then(lockL).catch(() => {}); else lockL(); } catch (_) { return false; } return true; };
+  window.addEventListener('touchend', function once() { if (!document.fullscreenElement) fsL(); window.removeEventListener('touchend', once); });
+  // schermata "ruota il telefono": su Android lo schermo intero gira il gioco in orizzontale anche con la rotazione automatica bloccata
+  const rfs = document.getElementById('rot-fs'), rsk = document.getElementById('rot-skip');
+  if (rfs) { if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) rfs.style.display = 'none'; rfs.addEventListener('click', e => { e.stopPropagation(); fsL(); }); }
+  if (rsk) rsk.addEventListener('click', e => { e.stopPropagation(); document.body.classList.add('rot-skip'); });
 })();
 /* i browser tengono l'audio muto finche' non c'e' un gesto dell'utente: al primo tocco o tasto lo si riattiva */
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => window.addEventListener(ev, function once() { if (AC) AC.resume(); window.removeEventListener(ev, once); }, { passive: true }));
